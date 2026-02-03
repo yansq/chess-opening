@@ -130,6 +130,7 @@ export interface OpeningTreeNode {
   id: string;
   fen: string;
   moveNumber: number;
+  annotation?: string | null;
 }
 
 export interface OpeningTreeEdge {

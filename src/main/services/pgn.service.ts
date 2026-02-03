@@ -12,6 +12,7 @@ type ParsedGame = {
   result: string | null;
   startFen: string;
   history: any[];
+  commentsByFen: Map<string, string>;
 };
 
 export class PGNService {
@@ -172,6 +173,12 @@ export class PGNService {
     const eco = header.ECO || null;
     const pgn = chess.pgn();
     const history = chess.history({ verbose: true }) as any[];
+    const commentsByFen = new Map<string, string>();
+    chess.getComments().forEach((comment) => {
+      if (comment.comment && comment.comment.trim()) {
+        commentsByFen.set(comment.fen, comment.comment.trim());
+      }
+    });
     const startFen = history[0]?.before || header.FEN || new Chess().fen();
 
     return {
@@ -182,6 +189,7 @@ export class PGNService {
       result: header.Result || null,
       startFen,
       history,
+      commentsByFen,
     };
   }
 
@@ -191,7 +199,8 @@ export class PGNService {
       lineId,
       parsed.startFen,
       moveIndex,
-      null
+      null,
+      parsed.commentsByFen.get(parsed.startFen) || null
     );
 
     parsed.history.forEach((move) => {
@@ -199,7 +208,8 @@ export class PGNService {
         lineId,
         move.after,
         moveIndex + 1,
-        currentPositionId
+        currentPositionId,
+        parsed.commentsByFen.get(move.after) || null
       );
 
       const createdMove = this.db.createMove({
@@ -222,10 +232,16 @@ export class PGNService {
     lineId: number,
     fen: string,
     moveNumber: number,
-    parentPositionId: number | null
+    parentPositionId: number | null,
+    annotation: string | null
   ): number {
     const existing = this.db.findPositionByFenInLine(lineId, fen);
-    if (existing) return existing.id;
+    if (existing) {
+      if (annotation && !existing.annotation) {
+        this.db.updatePosition(existing.id, { annotation });
+      }
+      return existing.id;
+    }
 
     const created = this.db.createPosition({
       line_id: lineId,
@@ -233,7 +249,7 @@ export class PGNService {
       move_number: moveNumber,
       parent_position_id: parentPositionId,
       is_key_position: 0,
-      annotation: null,
+      annotation,
     });
 
     return created.id;

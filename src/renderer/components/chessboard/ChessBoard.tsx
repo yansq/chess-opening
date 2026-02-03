@@ -7,9 +7,10 @@ import type { OpeningTree, PgnImportResult } from '@shared/types';
 interface ChessBoardProps {
   repertoireId: number;
   repertoireColor: 'white' | 'black';
+  repertoireName: string;
 }
 
-export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
+export function ChessBoard({ repertoireId, repertoireColor, repertoireName }: ChessBoardProps) {
   const [chessService] = useState(() => new ChessService());
   const [position, setPosition] = useState(chessService.fen);
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
@@ -27,6 +28,7 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
   const [boardOrientation, setBoardOrientation] = useState<'white' | 'black'>(
     () => (repertoireColor === 'black' ? 'black' : 'white')
   );
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
   useEffect(() => {
     setPosition(chessService.fen);
@@ -53,18 +55,57 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
     }
   };
 
+  const buildHistoryToFen = (targetFen: string): string[] | null => {
+    if (!openingTree) return null;
+    const parentEdgeByTo = new Map<string, { from: string; san: string }>();
+    openingTree.edges.forEach((edge) => {
+      if (!parentEdgeByTo.has(edge.to)) {
+        parentEdgeByTo.set(edge.to, { from: edge.from, san: edge.san });
+      }
+    });
+
+    const history: string[] = [];
+    let current = targetFen;
+    const visited = new Set<string>();
+    while (parentEdgeByTo.has(current)) {
+      if (visited.has(current)) break;
+      visited.add(current);
+      const parent = parentEdgeByTo.get(current);
+      if (!parent) break;
+      history.push(parent.san);
+      current = parent.from;
+    }
+
+    if (!openingTree.rootIds.includes(current)) return null;
+    return history.reverse();
+  };
+
   const setPositionFromFen = (fen: string, withHistory = false) => {
     try {
-      chessService.load(fen);
-      setPosition(chessService.fen);
-      if (!withHistory) {
+      if (withHistory) {
+        const history = buildHistoryToFen(fen);
+        if (history) {
+          chessService.reset();
+          history.forEach((san) => chessService.move(san));
+          setMoveHistory(history);
+          setCurrentMoveIndex(history.length);
+        } else {
+          chessService.load(fen);
+          setMoveHistory([]);
+          setCurrentMoveIndex(0);
+        }
+      } else {
+        chessService.load(fen);
         setMoveHistory([]);
         setCurrentMoveIndex(0);
       }
+
+      const nextFen = chessService.fen;
+      setPosition(nextFen);
       setSelectedSquare(null);
       setPossibleMoves([]);
-      setSelectedFen(fen);
-      expandToFen(fen);
+      setSelectedFen(nextFen);
+      expandToFen(nextFen);
     } catch (error) {
       console.error('Failed to load FEN:', error);
     }
@@ -171,6 +212,26 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
     setBoardOrientation((prev) => (prev === 'white' ? 'black' : 'white'));
   };
 
+  const currentPgn = chessService.pgn;
+  const displayPgn = currentPgn
+    .split('\n')
+    .filter((line) => !line.trim().startsWith('['))
+    .join('\n')
+    .replace(/\s*\*$/, '')
+    .trim();
+
+  const onCopyPgn = async () => {
+    try {
+      await navigator.clipboard.writeText(displayPgn || '');
+      setCopyStatus('Copied');
+      window.setTimeout(() => setCopyStatus(null), 1200);
+    } catch (error) {
+      console.error('Failed to copy PGN:', error);
+      setCopyStatus('Copy failed');
+      window.setTimeout(() => setCopyStatus(null), 1500);
+    }
+  };
+
   const handleImportText = async () => {
     if (!pgnText.trim()) return;
 
@@ -241,6 +302,65 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
     return map;
   }, [openingTree]);
 
+  const parentByTo = React.useMemo(() => {
+    const map = new Map<string, string>();
+    if (!openingTree) return map;
+    openingTree.edges.forEach((edge) => {
+      if (!map.has(edge.to)) {
+        map.set(edge.to, edge.from);
+      }
+    });
+    return map;
+  }, [openingTree]);
+
+  useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) return;
+
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        if (currentMoveIndex > 0) {
+          onMoveBack();
+          return;
+        }
+        const parent = parentByTo.get(selectedFen);
+        if (parent) {
+          setPositionFromFen(parent, true);
+        }
+      }
+
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        if (currentMoveIndex < moveHistory.length) {
+          onMoveForward();
+          return;
+        }
+        const edges = edgesByFrom.get(selectedFen);
+        if (edges && edges.length > 0) {
+          setPositionFromFen(edges[0].to, true);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    currentMoveIndex,
+    moveHistory.length,
+    selectedFen,
+    edgesByFrom,
+    parentByTo,
+    onMoveBack,
+    onMoveForward,
+    setPositionFromFen,
+  ]);
+
   const renderNode = (
     fen: string,
     depth: number,
@@ -250,7 +370,7 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
       return (
         <div style={{ paddingLeft: depth * 12 }} className="text-xs text-muted-foreground">
           <button
-            onClick={() => setPositionFromFen(fen)}
+            onClick={() => setPositionFromFen(fen, true)}
             className={`hover:underline ${
               selectedFen === fen ? 'font-semibold text-primary' : ''
             }`}
@@ -264,21 +384,26 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
     rendered.add(fen);
     const edges = edgesByFrom.get(fen) || [];
     if (edges.length === 0) return null;
+    const isLinear = edges.length === 1;
 
     return edges.map((edge) => {
-      const isExpanded = expandedNodes.has(edge.to);
+      const isExpanded = isLinear || expandedNodes.has(edge.to);
       return (
         <div key={`${edge.from}-${edge.san}-${edge.to}`}>
         <div style={{ paddingLeft: depth * 12 }}>
           <div className="flex items-center gap-1">
+            {isLinear ? (
+              <span className="inline-block w-3" />
+            ) : (
+              <button
+                onClick={() => toggleExpanded(edge.to)}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                {expandedNodes.has(edge.to) ? '▾' : '▸'}
+              </button>
+            )}
             <button
-              onClick={() => toggleExpanded(edge.to)}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
-              {expandedNodes.has(edge.to) ? '▾' : '▸'}
-            </button>
-            <button
-              onClick={() => setPositionFromFen(edge.to)}
+              onClick={() => setPositionFromFen(edge.to, true)}
               className={`text-left text-xs px-2 py-1 rounded-md transition-colors ${
                 selectedFen === edge.to
                   ? 'bg-primary text-primary-foreground ring-1 ring-primary/40'
@@ -297,6 +422,8 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
   };
 
   const renderedRoots = new Set<string>();
+  const selectedAnnotation =
+    openingTree?.nodes.find((node) => node.id === selectedFen)?.annotation || null;
 
   return (
     <div className="h-full w-full flex gap-6">
@@ -336,7 +463,7 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
               return (
                 <div key={rootFen}>
                   <button
-                    onClick={() => setPositionFromFen(rootFen)}
+                    onClick={() => setPositionFromFen(rootFen, true)}
                     className={`text-left text-xs px-2 py-1 rounded-md transition-colors ${
                       selectedFen === rootFen
                         ? 'bg-primary text-primary-foreground ring-1 ring-primary/40'
@@ -356,7 +483,7 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
       <div className="flex-1 flex flex-col items-center gap-6">
         <div className="w-full max-w-[860px] flex items-center justify-between">
           <div className="text-sm text-muted-foreground">
-            Repertoire #{repertoireId}
+            {repertoireName}
           </div>
         </div>
 
@@ -376,7 +503,7 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
               }}
             />
           </div>
-          <div className="min-h-[600px] w-12 flex flex-col items-center gap-2">
+          <div className="min-h-[600px] w-56 flex flex-col items-start gap-3">
             <button
               onClick={onToggleBoardOrientation}
               className="h-10 w-10 rounded-md border border-border bg-card text-foreground hover:bg-secondary transition-colors"
@@ -385,7 +512,42 @@ export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
             >
               ↻
             </button>
+            <div className="w-full max-h-128 overflow-y-auto rounded-md border border-border bg-card p-3 text-xs text-muted-foreground">
+              <div className="text-[11px] uppercase tracking-wide text-muted-foreground mb-1">
+                Annotation
+              </div>
+              {selectedAnnotation ? (
+                <div className="whitespace-pre-wrap text-sm text-foreground">
+                  {selectedAnnotation}
+                </div>
+              ) : (
+                <div>No annotation yet.</div>
+              )}
+            </div>
           </div>
+        </div>
+
+        <div className="w-full max-w-[860px]">
+          <div className="flex items-center justify-between mb-2">
+            <div className="text-xs uppercase tracking-wide text-muted-foreground">PGN</div>
+            <div className="flex items-center gap-2">
+              {copyStatus && (
+                <span className="text-xs text-muted-foreground">{copyStatus}</span>
+              )}
+              <button
+                onClick={onCopyPgn}
+                className="px-3 py-1.5 bg-secondary text-secondary-foreground rounded-md text-xs hover:bg-secondary/80 transition-colors"
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+          <textarea
+            value={displayPgn}
+            readOnly
+            className="w-full h-28 px-3 py-2 bg-background border border-border rounded-md focus:outline-none font-mono text-xs resize-none"
+            placeholder="PGN will appear here..."
+          />
         </div>
 
         <div className="flex items-center gap-4">

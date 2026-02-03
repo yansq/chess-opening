@@ -81,6 +81,7 @@ export function App() {
               <ChessBoard
                 repertoireId={selectedRepertoire.id}
                 repertoireColor={selectedRepertoire.color}
+                repertoireName={selectedRepertoire.name}
               />
             </div>
           </div>

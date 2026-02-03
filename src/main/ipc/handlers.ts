@@ -144,22 +144,27 @@ export class IPCHandlers {
       const lines = this.db.getLinesByRepertoire(repertoireId);
       const positions = this.db.getPositionsWithMovesByRepertoire(repertoireId);
       const positionById = new Map(positions.map((position) => [position.id, position]));
-      const nodesByFen = new Map<string, { id: string; fen: string; moveNumber: number }>();
+      const nodesByFen = new Map<string, { id: string; fen: string; moveNumber: number; annotation: string | null }>();
       const edgesByKey = new Map<string, { from: string; to: string; san: string; count: number }>();
 
-      const ensureNode = (fen: string, moveNumber: number) => {
+      const ensureNode = (fen: string, moveNumber: number, annotation: string | null) => {
         if (!nodesByFen.has(fen)) {
-          nodesByFen.set(fen, { id: fen, fen, moveNumber });
+          nodesByFen.set(fen, { id: fen, fen, moveNumber, annotation });
+          return;
+        }
+        const existing = nodesByFen.get(fen);
+        if (existing && !existing.annotation && annotation) {
+          existing.annotation = annotation;
         }
       };
 
       positions.forEach((position) => {
-        ensureNode(position.fen, position.move_number);
+        ensureNode(position.fen, position.move_number, position.annotation);
         position.moves.forEach((move) => {
           if (!move.next_position_id) return;
           const nextPosition = positionById.get(move.next_position_id);
           if (!nextPosition) return;
-          ensureNode(nextPosition.fen, nextPosition.move_number);
+          ensureNode(nextPosition.fen, nextPosition.move_number, nextPosition.annotation);
           const key = `${position.fen}||${move.san}||${nextPosition.fen}`;
           const existing = edgesByKey.get(key);
           if (existing) {
