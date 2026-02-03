@@ -31,10 +31,6 @@ export function ChessBoard({ repertoireId, repertoireColor, repertoireName }: Ch
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    setPosition(chessService.fen);
-  }, [chessService]);
-
-  useEffect(() => {
     loadOpeningTree();
   }, [repertoireId]);
 
@@ -80,7 +76,7 @@ export function ChessBoard({ repertoireId, repertoireColor, repertoireName }: Ch
     return history.reverse();
   };
 
-  const setPositionFromFen = (fen: string, withHistory = false) => {
+  const setPositionFromFen = (fen: string, withHistory = false, shouldExpand = true) => {
     try {
       if (withHistory) {
         const history = buildHistoryToFen(fen);
@@ -105,7 +101,9 @@ export function ChessBoard({ repertoireId, repertoireColor, repertoireName }: Ch
       setSelectedSquare(null);
       setPossibleMoves([]);
       setSelectedFen(nextFen);
-      expandToFen(nextFen);
+      if (shouldExpand) {
+        expandToFen(nextFen);
+      }
     } catch (error) {
       console.error('Failed to load FEN:', error);
     }
@@ -170,7 +168,7 @@ export function ChessBoard({ repertoireId, repertoireColor, repertoireName }: Ch
     }
   };
 
-  const onSquareClick = ({ square }: { square: string; piece: any }) => {
+  const onSquareClick = ({ square }: { square: string }) => {
     if (selectedSquare === square) {
       setSelectedSquare(null);
       setPossibleMoves([]);
@@ -367,55 +365,89 @@ export function ChessBoard({ repertoireId, repertoireColor, repertoireName }: Ch
     rendered: Set<string>
   ): React.ReactNode => {
     if (rendered.has(fen)) {
-      return (
-        <div style={{ paddingLeft: depth * 12 }} className="text-xs text-muted-foreground">
-          <button
-            onClick={() => setPositionFromFen(fen, true)}
-            className={`hover:underline ${
-              selectedFen === fen ? 'font-semibold text-primary' : ''
-            }`}
-          >
-            ↳ Transposition
-          </button>
-        </div>
-      );
+      return null;
     }
 
     rendered.add(fen);
     const edges = edgesByFrom.get(fen) || [];
     if (edges.length === 0) return null;
-    const isLinear = edges.length === 1;
-
     return edges.map((edge) => {
-      const isExpanded = isLinear || expandedNodes.has(edge.to);
+      let label = edge.san;
+      let targetFen = edge.to;
+
+      const chainLabels: string[] = [edge.san];
+      const chainFens: string[] = [edge.to];
+      const visited = new Set<string>([fen]);
+      let current = edge.to;
+
+      while (true) {
+        if (visited.has(current)) break;
+        visited.add(current);
+        if (rendered.has(current)) break;
+        const nextEdges = edgesByFrom.get(current) || [];
+        if (nextEdges.length !== 1) break;
+        const nextEdge = nextEdges[0];
+        chainLabels.push(nextEdge.san);
+        chainFens.push(nextEdge.to);
+        current = nextEdge.to;
+      }
+
+      if (chainLabels.length > 1) {
+        label = chainLabels.join(' ');
+        targetFen = chainFens[chainFens.length - 1];
+      }
+
+      const childEdges = edgesByFrom.get(targetFen) || [];
+      const hasChildren = childEdges.length > 1;
+      const isExpanded = edges.length === 1 || expandedNodes.has(targetFen);
+      const containerStyle: React.CSSProperties =
+        depth > 0
+          ? {
+              backgroundImage: 'linear-gradient(hsl(var(--border)), hsl(var(--border)))',
+              backgroundSize: '1px 100%',
+              backgroundRepeat: 'no-repeat',
+              backgroundPosition: `${depth * 12 + 6}px 0`,
+            }
+          : {};
+
+      const rowStyle: React.CSSProperties = {
+        paddingLeft: depth * 12,
+      };
+
       return (
-        <div key={`${edge.from}-${edge.san}-${edge.to}`}>
-        <div style={{ paddingLeft: depth * 12 }}>
-          <div className="flex items-center gap-1">
-            {isLinear ? (
+        <div key={`${edge.from}-${edge.san}-${edge.to}`} style={containerStyle}>
+          <div style={rowStyle}>
+          <div className="flex items-center gap-0">
+            {!hasChildren ? (
               <span className="inline-block w-3" />
             ) : (
               <button
-                onClick={() => toggleExpanded(edge.to)}
-                className="text-xs text-muted-foreground hover:text-foreground"
+                onClick={() => toggleExpanded(targetFen)}
+                className="text-xs text-muted-foreground hover:text-foreground -mr-0 -ml-0.5"
               >
-                {expandedNodes.has(edge.to) ? '▾' : '▸'}
+                {expandedNodes.has(targetFen) ? '▾' : '▸'}
               </button>
             )}
             <button
-              onClick={() => setPositionFromFen(edge.to, true)}
-              className={`text-left text-xs px-2 py-1 rounded-md transition-colors ${
-                selectedFen === edge.to
-                  ? 'bg-primary text-primary-foreground ring-1 ring-primary/40'
+              onClick={() => {
+                const isExpanded = expandedNodes.has(targetFen);
+                if (hasChildren) {
+                  toggleExpanded(targetFen);
+                }
+                setPositionFromFen(targetFen, true, !hasChildren || !isExpanded);
+              }}
+              className={`text-left text-xs px-1 py-1 rounded-md transition-colors ${
+                selectedFen === targetFen
+                  ? 'bg-primary text-primary-foreground ring-1 ring-primary/40 ring-inset'
                   : 'hover:bg-secondary'
               }`}
             >
-              {edge.san}
+              {label}
               {edge.count > 1 ? ` (${edge.count})` : ''}
             </button>
           </div>
-        </div>
-        {isExpanded ? renderNode(edge.to, depth + 1, rendered) : null}
+          </div>
+          {isExpanded ? renderNode(targetFen, depth + 1, rendered) : null}
         </div>
       );
     });
