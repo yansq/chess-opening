@@ -20,6 +20,9 @@ out/
 *.sqlite
 *.sqlite3
 
+# PGN files
+*.pgn
+
 # IDE
 .vscode/
 .idea/

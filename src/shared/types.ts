@@ -76,3 +76,71 @@ export type CreateTrainingItemInput = Omit<TrainingItem, 'id' | 'created_at' | '
 // Chess types
 export type ChessColor = 'white' | 'black';
 export type MoveQuality = 0 | 1 | 2 | 3 | 4 | 5;
+
+// PGN types
+export type PgnImportSource = 'text' | 'files';
+
+export interface PgnImportLineSummary {
+  lineId: number;
+  name: string;
+  moves: number;
+}
+
+export interface PgnImportResult {
+  source: PgnImportSource;
+  totalGames: number;
+  importedLines: number;
+  skippedGames: number;
+  errors: string[];
+  lines: PgnImportLineSummary[];
+  cancelled?: boolean;
+}
+
+export interface PgnParseSummary {
+  name: string;
+  moves: number;
+  result: string | null;
+  valid: boolean;
+}
+
+export interface PgnParseResult {
+  totalGames: number;
+  games: PgnParseSummary[];
+}
+
+export interface PgnImportOptions {
+  repertoireId: number;
+  pgnText?: string;
+  filePaths?: string[];
+}
+
+export interface PgnExportOptions {
+  repertoireId: number;
+  filePath?: string;
+}
+
+export interface PgnExportResult {
+  cancelled: boolean;
+  filePath: string | null;
+  bytes: number;
+}
+
+// Opening tree types
+export interface OpeningTreeNode {
+  id: string;
+  fen: string;
+  moveNumber: number;
+}
+
+export interface OpeningTreeEdge {
+  from: string;
+  to: string;
+  san: string;
+  count: number;
+}
+
+export interface OpeningTree {
+  rootIds: string[];
+  nodes: OpeningTreeNode[];
+  edges: OpeningTreeEdge[];
+}

@@ -1,5 +1,17 @@
 // Global type declarations for window.electronAPI
-import type { TrainingItem, Repertoire, Line, Position, Move } from '@shared/types';
+import type {
+  TrainingItem,
+  Repertoire,
+  Line,
+  Position,
+  Move,
+  PgnImportOptions,
+  PgnImportResult,
+  PgnExportOptions,
+  PgnExportResult,
+  PgnParseResult,
+  OpeningTree,
+} from '@shared/types';
 
 export interface ElectronAPI {
   // Repertoire operations
@@ -39,6 +51,12 @@ export interface ElectronAPI {
   createTrainingItem: (input: any) => Promise<TrainingItem>;
   updateTrainingItem: (id: number, input: any) => Promise<TrainingItem>;
   deleteTrainingItem: (id: number) => Promise<void>;
+  getOpeningTree: (repertoireId: number) => Promise<OpeningTree>;
+
+  // PGN operations
+  parsePgn: (pgnText: string) => Promise<PgnParseResult>;
+  importPgn: (options: PgnImportOptions) => Promise<PgnImportResult>;
+  exportPgn: (options: PgnExportOptions) => Promise<PgnExportResult>;
 }
 
 declare global {

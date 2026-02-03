@@ -15,6 +15,7 @@ export const IPC_CHANNELS = {
 
   DB_GET_POSITIONS: 'db:get-positions',
   DB_GET_POSITION: 'db:get-position',
+  DB_GET_OPENING_TREE: 'db:get-opening-tree',
   DB_FIND_POSITION_BY_FEN: 'db:find-position-by-fen',
   DB_CREATE_POSITION: 'db:create-position',
   DB_UPDATE_POSITION: 'db:update-position',

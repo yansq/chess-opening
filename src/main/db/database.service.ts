@@ -8,6 +8,7 @@ import {
   Position,
   Move,
   TrainingItem,
+  PositionWithMoves,
   CreateRepertoireInput,
   CreateLineInput,
   CreatePositionInput,
@@ -39,6 +40,7 @@ export class DatabaseService {
     this.db.pragma('foreign_keys = ON');
 
     this.loadSchema();
+    this.runMigrations();
   }
 
   private loadSchema(): void {
@@ -46,6 +48,63 @@ export class DatabaseService {
 
     // Use imported schema SQL
     this.db.exec(schemaSql);
+  }
+
+  private runMigrations(): void {
+    if (!this.db) throw new Error('Database not initialized');
+
+    this.migratePositionsUniqueFen();
+  }
+
+  private migratePositionsUniqueFen(): void {
+    if (!this.db) throw new Error('Database not initialized');
+
+    const indexes = this.db.prepare(`PRAGMA index_list('positions')`).all() as Array<{
+      name: string;
+      unique: number;
+    }>;
+
+    const uniqueFenIndex = indexes.find((index) => {
+      if (index.unique !== 1) return false;
+      const columns = this.db!.prepare(`PRAGMA index_info('${index.name}')`).all() as Array<{
+        name: string;
+      }>;
+      return columns.length === 1 && columns[0].name === 'fen';
+    });
+
+    if (!uniqueFenIndex) return;
+
+    // Rebuild positions table without UNIQUE constraint on fen
+    this.db.exec(`
+      PRAGMA foreign_keys=OFF;
+      CREATE TABLE positions_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        line_id INTEGER NOT NULL,
+        fen TEXT NOT NULL,
+        move_number INTEGER NOT NULL,
+        parent_position_id INTEGER,
+        is_key_position INTEGER DEFAULT 0,
+        annotation TEXT,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (line_id) REFERENCES lines(id) ON DELETE CASCADE,
+        FOREIGN KEY (parent_position_id) REFERENCES positions(id) ON DELETE SET NULL
+      );
+      INSERT INTO positions_new (id, line_id, fen, move_number, parent_position_id, is_key_position, annotation, created_at)
+      SELECT id, line_id, fen, move_number, parent_position_id, is_key_position, annotation, created_at
+      FROM positions;
+      DROP TABLE positions;
+      ALTER TABLE positions_new RENAME TO positions;
+      CREATE INDEX IF NOT EXISTS idx_positions_line_id ON positions(line_id);
+      CREATE INDEX IF NOT EXISTS idx_positions_fen ON positions(fen);
+      CREATE INDEX IF NOT EXISTS idx_positions_parent_id ON positions(parent_position_id);
+      PRAGMA foreign_keys=ON;
+    `);
+  }
+
+  withTransaction<T>(fn: () => T): T {
+    if (!this.db) throw new Error('Database not initialized');
+    const tx = this.db.transaction(fn);
+    return tx();
   }
 
   // Repertoire operations
@@ -229,11 +288,33 @@ export class DatabaseService {
     return stmt.all(lineId) as Position[];
   }
 
+  getPositionsWithMovesByRepertoire(repertoireId: number): PositionWithMoves[] {
+    if (!this.db) throw new Error('Database not initialized');
+
+    const positions = this.db.prepare(`
+      SELECT * FROM positions
+      WHERE line_id IN (SELECT id FROM lines WHERE repertoire_id = ?)
+      ORDER BY line_id, move_number
+    `).all(repertoireId) as Position[];
+
+    return positions.map((position) => ({
+      ...position,
+      moves: this.getMovesByPosition(position.id),
+    }));
+  }
+
   findPositionByFen(fen: string): Position | null {
     if (!this.db) throw new Error('Database not initialized');
 
     const stmt = this.db.prepare('SELECT * FROM positions WHERE fen = ?');
     return stmt.get(fen) as Position | null;
+  }
+
+  findPositionByFenInLine(lineId: number, fen: string): Position | null {
+    if (!this.db) throw new Error('Database not initialized');
+
+    const stmt = this.db.prepare('SELECT * FROM positions WHERE line_id = ? AND fen = ?');
+    return stmt.get(lineId, fen) as Position | null;
   }
 
   updatePosition(id: number, input: Partial<CreatePositionInput>): Position {

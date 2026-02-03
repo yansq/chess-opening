@@ -39,6 +39,13 @@ const electronAPI = {
   createTrainingItem: (input: any) => ipcRenderer.invoke(IPC_CHANNELS.DB_CREATE_TRAINING_ITEM, input),
   updateTrainingItem: (id: number, input: any) => ipcRenderer.invoke(IPC_CHANNELS.DB_UPDATE_TRAINING_ITEM, id, input),
   deleteTrainingItem: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_TRAINING_ITEM, id),
+  getOpeningTree: (repertoireId: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_GET_OPENING_TREE, repertoireId),
+
+  // PGN operations
+  parsePgn: (pgnText: string) => ipcRenderer.invoke(IPC_CHANNELS.PGN_PARSE, pgnText),
+  importPgn: (options: any) => ipcRenderer.invoke(IPC_CHANNELS.PGN_IMPORT, options),
+  exportPgn: (options: any) => ipcRenderer.invoke(IPC_CHANNELS.PGN_EXPORT, options),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);

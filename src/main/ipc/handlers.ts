@@ -1,10 +1,24 @@
-import { ipcMain } from 'electron';
+import { ipcMain, dialog } from 'electron';
+import fs from 'fs';
 import { DatabaseService } from '../db/database.service';
+import { PGNService } from '../services/pgn.service';
 import { IPC_CHANNELS } from '@shared/ipc-channels';
-import type { CreateRepertoireInput, CreateLineInput, CreatePositionInput, CreateMoveInput, CreateTrainingItemInput } from '@shared/types';
+import type {
+  CreateRepertoireInput,
+  CreateLineInput,
+  CreatePositionInput,
+  CreateMoveInput,
+  CreateTrainingItemInput,
+  PgnImportOptions,
+  PgnExportOptions,
+  OpeningTree,
+} from '@shared/types';
 
 export class IPCHandlers {
+  private pgnService: PGNService;
+
   constructor(private db: DatabaseService) {
+    this.pgnService = new PGNService(db);
     this.registerHandlers();
   }
 
@@ -124,6 +138,119 @@ export class IPCHandlers {
 
     ipcMain.handle(IPC_CHANNELS.DB_DELETE_TRAINING_ITEM, (_, id: number) => {
       return this.db.deleteTrainingItem(id);
+    });
+
+    ipcMain.handle(IPC_CHANNELS.DB_GET_OPENING_TREE, (_, repertoireId: number): OpeningTree => {
+      const lines = this.db.getLinesByRepertoire(repertoireId);
+      const positions = this.db.getPositionsWithMovesByRepertoire(repertoireId);
+      const positionById = new Map(positions.map((position) => [position.id, position]));
+      const nodesByFen = new Map<string, { id: string; fen: string; moveNumber: number }>();
+      const edgesByKey = new Map<string, { from: string; to: string; san: string; count: number }>();
+
+      const ensureNode = (fen: string, moveNumber: number) => {
+        if (!nodesByFen.has(fen)) {
+          nodesByFen.set(fen, { id: fen, fen, moveNumber });
+        }
+      };
+
+      positions.forEach((position) => {
+        ensureNode(position.fen, position.move_number);
+        position.moves.forEach((move) => {
+          if (!move.next_position_id) return;
+          const nextPosition = positionById.get(move.next_position_id);
+          if (!nextPosition) return;
+          ensureNode(nextPosition.fen, nextPosition.move_number);
+          const key = `${position.fen}||${move.san}||${nextPosition.fen}`;
+          const existing = edgesByKey.get(key);
+          if (existing) {
+            existing.count += 1;
+          } else {
+            edgesByKey.set(key, {
+              from: position.fen,
+              to: nextPosition.fen,
+              san: move.san,
+              count: 1,
+            });
+          }
+        });
+      });
+
+      let rootIds = Array.from(new Set(lines.map((line) => line.fen)));
+      if (rootIds.length === 0) {
+        rootIds = positions.filter((p) => p.move_number === 0).map((p) => p.fen);
+      }
+
+      return {
+        rootIds: Array.from(new Set(rootIds)),
+        nodes: Array.from(nodesByFen.values()),
+        edges: Array.from(edgesByKey.values()),
+      };
+    });
+
+    // PGN handlers
+    ipcMain.handle(IPC_CHANNELS.PGN_PARSE, (_, pgnText: string) => {
+      return this.pgnService.parsePgn(pgnText);
+    });
+
+    ipcMain.handle(IPC_CHANNELS.PGN_IMPORT, async (_, options: PgnImportOptions) => {
+      const { repertoireId, pgnText, filePaths } = options;
+
+      if (pgnText && pgnText.trim().length > 0) {
+        return this.pgnService.importFromText(repertoireId, pgnText, 'text');
+      }
+
+      let paths = filePaths;
+      if (!paths || paths.length === 0) {
+        const result = await dialog.showOpenDialog({
+          title: 'Import PGN Files',
+          properties: ['openFile', 'multiSelections'],
+          filters: [{ name: 'PGN Files', extensions: ['pgn'] }],
+        });
+
+        if (result.canceled || result.filePaths.length === 0) {
+          return {
+            source: 'files',
+            totalGames: 0,
+            importedLines: 0,
+            skippedGames: 0,
+            errors: [],
+            lines: [],
+            cancelled: true,
+          };
+        }
+
+        paths = result.filePaths;
+      }
+
+      return this.pgnService.importFromFiles(repertoireId, paths);
+    });
+
+    ipcMain.handle(IPC_CHANNELS.PGN_EXPORT, async (_, options: PgnExportOptions) => {
+      const { repertoireId, filePath } = options;
+      let targetPath = filePath;
+
+      if (!targetPath) {
+        const result = await dialog.showSaveDialog({
+          title: 'Export PGN',
+          defaultPath: `repertoire-${repertoireId}.pgn`,
+          filters: [{ name: 'PGN Files', extensions: ['pgn'] }],
+        });
+
+        if (result.canceled || !result.filePath) {
+          return { cancelled: true, filePath: null, bytes: 0 };
+        }
+
+        targetPath = result.filePath;
+      }
+
+      const pgn = this.pgnService.exportRepertoirePgn(repertoireId);
+      fs.writeFileSync(targetPath, pgn, 'utf8');
+
+      return {
+        cancelled: false,
+        filePath: targetPath,
+        bytes: Buffer.byteLength(pgn, 'utf8'),
+      };
     });
   }
 }

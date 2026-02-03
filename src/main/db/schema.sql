@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS lines (
 CREATE TABLE IF NOT EXISTS positions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     line_id INTEGER NOT NULL,
-    fen TEXT NOT NULL UNIQUE,
+    fen TEXT NOT NULL,
     move_number INTEGER NOT NULL,
     parent_position_id INTEGER,
     is_key_position INTEGER DEFAULT 0,
@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS training_items (
 -- Indexes for performance
 CREATE INDEX IF NOT EXISTS idx_lines_repertoire_id ON lines(repertoire_id);
 CREATE INDEX IF NOT EXISTS idx_positions_line_id ON positions(line_id);
+CREATE INDEX IF NOT EXISTS idx_positions_fen ON positions(fen);
 CREATE INDEX IF NOT EXISTS idx_positions_parent_id ON positions(parent_position_id);
 CREATE INDEX IF NOT EXISTS idx_moves_position_id ON moves(position_id);
 CREATE INDEX IF NOT EXISTS idx_moves_next_position_id ON moves(next_position_id);
