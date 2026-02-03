@@ -2,12 +2,13 @@ import React from 'react';
 import { ChessBoard } from './components/chessboard/ChessBoard';
 import { RepertoireList } from './components/repertoire/RepertoireList';
 import { TrainingView } from './components/training/TrainingView';
+import type { Repertoire } from '@shared/types';
 
 type View = 'repertoires' | 'training' | 'study';
 
 export function App() {
   const [currentView, setCurrentView] = React.useState<View>('repertoires');
-  const [selectedRepertoireId, setSelectedRepertoireId] = React.useState<number | null>(null);
+  const [selectedRepertoire, setSelectedRepertoire] = React.useState<Repertoire | null>(null);
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background text-foreground">
@@ -56,8 +57,8 @@ export function App() {
           <div className="h-full flex">
             <div className="w-80 border-r border-border">
               <RepertoireList
-                onSelectRepertoire={(id) => {
-                  setSelectedRepertoireId(id);
+                onSelectRepertoire={(repertoire) => {
+                  setSelectedRepertoire(repertoire);
                   setCurrentView('study');
                 }}
               />
@@ -74,10 +75,13 @@ export function App() {
           <TrainingView />
         )}
 
-        {currentView === 'study' && selectedRepertoireId && (
+        {currentView === 'study' && selectedRepertoire && (
           <div className="h-full flex">
             <div className="flex-1 flex items-center justify-center">
-              <ChessBoard repertoireId={selectedRepertoireId} />
+              <ChessBoard
+                repertoireId={selectedRepertoire.id}
+                repertoireColor={selectedRepertoire.color}
+              />
             </div>
           </div>
         )}

@@ -4,7 +4,7 @@ import type { Repertoire } from '@shared/types';
 export function RepertoireList({
   onSelectRepertoire,
 }: {
-  onSelectRepertoire: (id: number) => void;
+  onSelectRepertoire: (repertoire: Repertoire) => void;
 }) {
   const [repertoires, setRepertoires] = useState<Repertoire[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,7 +85,7 @@ export function RepertoireList({
             <div
               key={repertoire.id}
               className="p-4 bg-card rounded-lg border border-border hover:border-primary/50 transition-colors cursor-pointer"
-              onClick={() => onSelectRepertoire(repertoire.id)}
+              onClick={() => onSelectRepertoire(repertoire)}
             >
               <div className="flex items-start justify-between">
                 <div className="flex-1">

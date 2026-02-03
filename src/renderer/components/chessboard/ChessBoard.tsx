@@ -6,9 +6,10 @@ import type { OpeningTree, PgnImportResult } from '@shared/types';
 
 interface ChessBoardProps {
   repertoireId: number;
+  repertoireColor: 'white' | 'black';
 }
 
-export function ChessBoard({ repertoireId }: ChessBoardProps) {
+export function ChessBoard({ repertoireId, repertoireColor }: ChessBoardProps) {
   const [chessService] = useState(() => new ChessService());
   const [position, setPosition] = useState(chessService.fen);
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
@@ -23,6 +24,9 @@ export function ChessBoard({ repertoireId }: ChessBoardProps) {
   const [openingTree, setOpeningTree] = useState<OpeningTree | null>(null);
   const [selectedFen, setSelectedFen] = useState<string>(chessService.fen);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
+  const [boardOrientation, setBoardOrientation] = useState<'white' | 'black'>(
+    () => (repertoireColor === 'black' ? 'black' : 'white')
+  );
 
   useEffect(() => {
     setPosition(chessService.fen);
@@ -31,6 +35,10 @@ export function ChessBoard({ repertoireId }: ChessBoardProps) {
   useEffect(() => {
     loadOpeningTree();
   }, [repertoireId]);
+
+  useEffect(() => {
+    setBoardOrientation(repertoireColor === 'black' ? 'black' : 'white');
+  }, [repertoireColor, repertoireId]);
 
   const loadOpeningTree = async () => {
     try {
@@ -157,6 +165,10 @@ export function ChessBoard({ repertoireId }: ChessBoardProps) {
 
   const onReset = () => {
     setPositionFromFen(selectedFen);
+  };
+
+  const onToggleBoardOrientation = () => {
+    setBoardOrientation((prev) => (prev === 'white' ? 'black' : 'white'));
   };
 
   const handleImportText = async () => {
@@ -348,19 +360,32 @@ export function ChessBoard({ repertoireId }: ChessBoardProps) {
           </div>
         </div>
 
-        <div style={{ width: '600px' }}>
-          <Chessboard
-            options={{
-              position,
-              onPieceDrop,
-              onSquareClick,
-              boardStyle: {
-                borderRadius: '4px',
-                boxShadow: '0 5px 15px rgba(0, 0, 0, 0.3)',
-              },
-              squareStyles,
-            }}
-          />
+        <div className="flex items-start gap-4">
+          <div className="w-[600px]">
+            <Chessboard
+              options={{
+                position,
+                onPieceDrop,
+                onSquareClick,
+                boardOrientation,
+                boardStyle: {
+                  borderRadius: '4px',
+                  boxShadow: '0 5px 15px rgba(0, 0, 0, 0.3)',
+                },
+                squareStyles,
+              }}
+            />
+          </div>
+          <div className="min-h-[600px] w-12 flex flex-col items-center gap-2">
+            <button
+              onClick={onToggleBoardOrientation}
+              className="h-10 w-10 rounded-md border border-border bg-card text-foreground hover:bg-secondary transition-colors"
+              aria-label="Flip board"
+              title="Flip board"
+            >
+              ↻
+            </button>
+          </div>
         </div>
 
         <div className="flex items-center gap-4">
