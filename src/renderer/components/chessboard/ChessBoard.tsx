@@ -3,14 +3,23 @@ import { Chessboard } from 'react-chessboard';
 import { ChessService } from '../../services/chess.service';
 import type { Square } from 'chess.js';
 import type { OpeningTree, PgnImportResult } from '@shared/types';
+import { getMoveSoundType, playMoveSound } from '../../lib/move-sound';
 
 interface ChessBoardProps {
   repertoireId: number;
   repertoireColor: 'white' | 'black';
   repertoireName: string;
+  soundEnabled: boolean;
+  soundVolume: number;
 }
 
-export function ChessBoard({ repertoireId, repertoireColor, repertoireName }: ChessBoardProps) {
+export function ChessBoard({
+  repertoireId,
+  repertoireColor,
+  repertoireName,
+  soundEnabled,
+  soundVolume,
+}: ChessBoardProps) {
   const [chessService] = useState(() => new ChessService());
   const [position, setPosition] = useState(chessService.fen);
   const [moveHistory, setMoveHistory] = useState<string[]>([]);
@@ -158,6 +167,9 @@ export function ChessBoard({ repertoireId, repertoireColor, repertoireName }: Ch
         expandToFen(chessService.fen);
         setSelectedSquare(null);
         setPossibleMoves([]);
+        if (soundEnabled) {
+          playMoveSound(getMoveSoundType(move), undefined, soundVolume / 100);
+        }
         return true;
       }
 
@@ -194,11 +206,14 @@ export function ChessBoard({ repertoireId, repertoireColor, repertoireName }: Ch
   const onMoveForward = () => {
     if (currentMoveIndex < moveHistory.length) {
       const move = moveHistory[currentMoveIndex];
-      chessService.move(move);
+      const applied = chessService.move(move);
       setPosition(chessService.fen);
       setCurrentMoveIndex(currentMoveIndex + 1);
       setSelectedFen(chessService.fen);
       expandToFen(chessService.fen);
+      if (applied && soundEnabled) {
+        playMoveSound(getMoveSoundType(applied), undefined, soundVolume / 100);
+      }
     }
   };
 

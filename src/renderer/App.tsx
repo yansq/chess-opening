@@ -1,14 +1,28 @@
 import React from 'react';
 import { ChessBoard } from './components/chessboard/ChessBoard';
 import { RepertoireList } from './components/repertoire/RepertoireList';
+import { SettingsView } from './components/settings/SettingsView';
 import { TrainingView } from './components/training/TrainingView';
 import type { Repertoire } from '@shared/types';
+import { loadAppSettings, saveAppSettings, type AppSettings } from './lib/settings';
 
-type View = 'repertoires' | 'training' | 'study';
+type View = 'repertoires' | 'training' | 'study' | 'settings';
 
 export function App() {
   const [currentView, setCurrentView] = React.useState<View>('repertoires');
   const [selectedRepertoire, setSelectedRepertoire] = React.useState<Repertoire | null>(null);
+  const [settings, setSettings] = React.useState<AppSettings>(() => loadAppSettings());
+
+  const onSettingChange = React.useCallback(
+    <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
+      setSettings((prev) => {
+        const next = { ...prev, [key]: value };
+        saveAppSettings(next);
+        return next;
+      });
+    },
+    []
+  );
 
   return (
     <div className="h-screen w-screen flex flex-col bg-background text-foreground">
@@ -47,6 +61,16 @@ export function App() {
             >
               Study
             </button>
+            <button
+              onClick={() => setCurrentView('settings')}
+              className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                currentView === 'settings'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-secondary text-secondary-foreground hover:bg-secondary/80'
+              }`}
+            >
+              Settings
+            </button>
           </nav>
         </div>
       </header>
@@ -72,7 +96,7 @@ export function App() {
         )}
 
         {currentView === 'training' && (
-          <TrainingView />
+          <TrainingView soundEnabled={settings.soundEnabled} soundVolume={settings.soundVolume} />
         )}
 
         {currentView === 'study' && selectedRepertoire && (
@@ -82,9 +106,15 @@ export function App() {
                 repertoireId={selectedRepertoire.id}
                 repertoireColor={selectedRepertoire.color}
                 repertoireName={selectedRepertoire.name}
+                soundEnabled={settings.soundEnabled}
+                soundVolume={settings.soundVolume}
               />
             </div>
           </div>
+        )}
+
+        {currentView === 'settings' && (
+          <SettingsView settings={settings} onSettingChange={onSettingChange} />
         )}
       </main>
     </div>

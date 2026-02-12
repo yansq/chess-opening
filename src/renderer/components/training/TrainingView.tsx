@@ -2,21 +2,25 @@ import React, { useState, useEffect } from 'react';
 import { ChessService } from '../../services/chess.service';
 import { TrainingService } from '../../services/training.service';
 import type { TrainingItem, Position, MoveQuality } from '@shared/types';
+import { getMoveSoundType, playMoveSound } from '../../lib/move-sound';
 
 type TrainingState = 'idle' | 'question' | 'answer' | 'complete';
 
-export function TrainingView() {
+interface TrainingViewProps {
+  soundEnabled: boolean;
+  soundVolume: number;
+}
+
+export function TrainingView({ soundEnabled, soundVolume }: TrainingViewProps) {
   const [trainingState, setTrainingState] = useState<TrainingState>('idle');
   const [dueItems, setDueItems] = useState<TrainingItem[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [currentPosition, setCurrentPosition] = useState<Position | null>(null);
   const [chessService] = useState(() => new ChessService());
   const [position, setPosition] = useState(chessService.fen);
-  const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [userMove, setUserMove] = useState<string>('');
   const [correctMove, setCorrectMove] = useState<string>('');
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
-  const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
 
   useEffect(() => {
     loadDueItems();
@@ -47,7 +51,6 @@ export function TrainingView() {
       setUserMove('');
       setCorrectMove('');
       setIsCorrect(null);
-      setSelectedSquare(null);
 
       // Load the correct move from the database
       const moves = await window.electronAPI.getMoves(item.position_id);
@@ -71,6 +74,9 @@ export function TrainingView() {
       setIsCorrect(isMoveCorrect);
       setUserMove(move.san);
       setTrainingState('answer');
+      if (soundEnabled) {
+        playMoveSound(getMoveSoundType(move), undefined, soundVolume / 100);
+      }
     }
   };
 
